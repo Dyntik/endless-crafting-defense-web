@@ -84,7 +84,7 @@ async def custom_site():
 
 
 
-    apk = "endless-crafting-defense.apk?release=7d94f027af0229ac"
+    apk = "endless-crafting-defense.apk?release=e1b97f62887f83a9"
 
     bundle = "endless-crafting-defense"
 
@@ -1587,7 +1587,7 @@ frameborder="1"
             <div class="dynty-loader-progress-meta"><span>ENGINE INITIALIZATION</span><span id="dynty-loader-percent">08%</span></div>
         </div>
         <footer class="dynty-loader-footer">
-            <span class="dynty-loader-footer-left"><span class="dynty-loader-build">BUILD 0.8.9.138</span><span class="dynty-loader-divider"></span><span>PYGAME WEBASSEMBLY</span></span>
+            <span class="dynty-loader-footer-left"><span class="dynty-loader-build">BUILD 0.8.9.139</span><span class="dynty-loader-divider"></span><span>PYGAME WEBASSEMBLY</span></span>
             <span class="dynty-loader-footer-status"><span class="dynty-loader-divider"></span> LOCAL SAVE STORAGE</span>
         </footer>
     </div>
@@ -1624,6 +1624,8 @@ frameborder="1"
   } catch (e) {}
   window.addEventListener("load", function () {
     navigator.serviceWorker.register("sw.js").catch(function () {});
+    // Ask the browser to keep the offline cache (no prompt; Chrome decides silently from engagement).
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
   });
 })();
 </script>
