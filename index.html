@@ -84,7 +84,7 @@ async def custom_site():
 
 
 
-    apk = "endless-crafting-defense.apk?release=9fb490269c0cd37a"
+    apk = "endless-crafting-defense.apk?release=26fdd4ce188cac32"
 
     bundle = "endless-crafting-defense"
 
@@ -211,7 +211,223 @@ asyncio.run( custom_site() )
 #
 # do not alter that comment block it is separating python code from html code
 # =============================================================================
-# --></script><head><!--
+# --></script><head>
+<script id="dynty-adsense-bridge">
+/*
+ * Rewarded ads bridge for the self-hosted web build (Google AdSense H5 Games Ads, Ad Placement API).
+ * Inlined into <head> before the Pygbag runtime starts (customize_browser_html.py --ads test|live).
+ *
+ * Exposes window.dyntyRewardedAds for src/systems/rewarded_ads.py (PygbagRewardedAdProvider):
+ *   requestRewardedAd(requestId) -> boolean   (false = rejected, the game reports an error)
+ *   takeResult(requestId)        -> JSON string {requestId, transactionId, status} once terminal, else ""
+ *   status: granted | closed | no_fill | error
+ *
+ * Rules: never throw, never block the game; audio contexts are suspended while an ad plays.
+ */
+(function () {
+  "use strict";
+
+  var SHOW_TIMEOUT_MS = 30000;
+  var requests = {};
+  var inFlight = null;
+  var adsenseFailed = false;
+  var adShowing = false;
+  var suspendedContexts = [];
+
+  // Remember every AudioContext so it can be paused during an ad and resumed afterwards.
+  // Must run before Pygbag creates its audio context; a missing constructor is simply skipped.
+  function wrapAudioConstructor(name) {
+    var Original = window[name];
+    if (typeof Original !== "function") return;
+    var contexts = [];
+    function Wrapped() {
+      var ctx = Reflect.construct(Original, arguments, Wrapped);
+      contexts.push(ctx);
+      return ctx;
+    }
+    Wrapped.prototype = Original.prototype;
+    try { Object.setPrototypeOf(Wrapped, Original); } catch (e) {}
+    Wrapped.__dyntyContexts = contexts;
+    window[name] = Wrapped;
+  }
+  try {
+    wrapAudioConstructor("AudioContext");
+    wrapAudioConstructor("webkitAudioContext");
+  } catch (e) {}
+
+  function allContexts() {
+    var list = [];
+    ["AudioContext", "webkitAudioContext"].forEach(function (name) {
+      var ctor = window[name];
+      if (ctor && ctor.__dyntyContexts) list = list.concat(ctor.__dyntyContexts);
+    });
+    return list;
+  }
+
+  function suspendAudio() {
+    try {
+      allContexts().forEach(function (ctx) {
+        if (ctx.state === "running") {
+          suspendedContexts.push(ctx);
+          ctx.suspend().catch(function () {});
+        }
+      });
+    } catch (e) {}
+  }
+
+  function resumeAudio() {
+    var list = suspendedContexts;
+    suspendedContexts = [];
+    list.forEach(function (ctx) {
+      try { ctx.resume().catch(function () {}); } catch (e) {}
+    });
+  }
+
+  function finish(requestId, status) {
+    var record = requests[requestId];
+    if (!record || record.result) return;
+    record.result = JSON.stringify({
+      requestId: requestId,
+      transactionId: record.transactionId,
+      status: status
+    });
+    if (inFlight === requestId) inFlight = null;
+    if (record.timer) clearTimeout(record.timer);
+    if (!adShowing) resumeAudio();
+  }
+
+  // Ad Placement API breakStatus -> terminal status, used only when no adViewed/adDismissed came first.
+  function statusFromBreak(breakStatus) {
+    if (breakStatus === "notReady" || breakStatus === "noAdPreloaded" ||
+        breakStatus === "frequencyCapped" || breakStatus === "ignored") {
+      return "no_fill";
+    }
+    return "error";
+  }
+
+  function startAdBreak(requestId) {
+    var record = requests[requestId];
+    var adBreakFn = window.adBreak;
+    if (typeof adBreakFn !== "function" || adsenseFailed) {
+      setTimeout(function () { finish(requestId, "no_fill"); }, 0);
+      return;
+    }
+    adBreakFn({
+      type: "reward",
+      name: "reklamium",
+      beforeAd: function () {
+        adShowing = true;
+        if (record && record.timer) { clearTimeout(record.timer); record.timer = null; }
+        suspendAudio();
+      },
+      afterAd: function () {
+        adShowing = false;
+        resumeAudio();
+      },
+      beforeReward: function (showAdFn) {
+        try { showAdFn(); } catch (e) { finish(requestId, "error"); }
+      },
+      adViewed: function () { finish(requestId, "granted"); },
+      adDismissed: function () { finish(requestId, "closed"); },
+      adBreakDone: function (info) {
+        adShowing = false;
+        resumeAudio();
+        if (record && !record.result) {
+          finish(requestId, statusFromBreak(info && info.breakStatus));
+        }
+      }
+    });
+  }
+
+  function requestRewardedAd(requestId) {
+    try {
+      if (typeof requestId !== "string" || requestId === "") return false;
+      if (requests[requestId] || inFlight !== null) return false;
+      var record = {
+        transactionId: requestId + "-" + Date.now(),
+        result: null,
+        timer: null
+      };
+      requests[requestId] = record;
+      inFlight = requestId;
+      record.timer = setTimeout(function () { finish(requestId, "error"); }, SHOW_TIMEOUT_MS);
+      startAdBreak(requestId);
+      return true;
+    } catch (e) {
+      try { finish(requestId, "error"); } catch (ignored) {}
+      return true;
+    }
+  }
+
+  function takeResult(requestId) {
+    try {
+      var record = requests[requestId];
+      if (!record || !record.result) return "";
+      delete requests[requestId];
+      return record.result;
+    } catch (e) {
+      return "";
+    }
+  }
+
+  var INTERSTITIAL_TYPES = { start: true, pause: true, next: true, browse: true };
+
+  // Non-reward interstitial (game start, pause, next wave, browse). Returns false when not shown; never throws.
+  function dyntyInterstitial(type, name) {
+    try {
+      if (!INTERSTITIAL_TYPES[type] || typeof name !== "string" || name === "") return false;
+      if (typeof window.adBreak !== "function" || adsenseFailed || adShowing || inFlight !== null) return false;
+      window.adBreak({
+        type: type,
+        name: name,
+        beforeAd: function () {
+          adShowing = true;
+          suspendAudio();
+        },
+        afterAd: function () {
+          adShowing = false;
+          resumeAudio();
+        },
+        adBreakDone: function () {
+          adShowing = false;
+          resumeAudio();
+        }
+      });
+      return true;
+    } catch (e) {
+      adShowing = false;
+      resumeAudio();
+      return false;
+    }
+  }
+
+  window.dyntyRewardedAds = Object.freeze({
+    requestRewardedAd: requestRewardedAd,
+    takeResult: takeResult,
+    interstitial: dyntyInterstitial
+  });
+  window.dyntyInterstitial = dyntyInterstitial;
+  window.dyntyAdPlaying = function () { return adShowing; };
+
+  // Queue the Google ad API before its loader script arrives (the loader drains the queue).
+  window.adsbygoogle = window.adsbygoogle || [];
+  window.adBreak = window.adConfig = function (options) {
+    try { window.adsbygoogle.push(options); } catch (e) {}
+  };
+  window.adConfig({ preloadAdBreaks: "on", sound: "on" });
+
+  // Loader failure (offline, ad blocker): every request resolves to no_fill at once.
+  window.dyntyAdsenseLoadFailed = function () {
+    adsenseFailed = true;
+    Object.keys(requests).forEach(function (id) {
+      if (!requests[id].result) finish(id, "no_fill");
+    });
+  };
+})();
+
+</script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5253891783949467" data-ad-client="ca-pub-5253891783949467" data-ad-frequency-hint="120s" crossorigin="anonymous" onerror="window.dyntyAdsenseLoadFailed&&window.dyntyAdsenseLoadFailed()"></script>
+<!--
 //=============================================================================
 //
 //
@@ -1250,7 +1466,7 @@ frameborder="1"
             <div class="dynty-loader-progress-meta"><span>ENGINE INITIALIZATION</span><span id="dynty-loader-percent">08%</span></div>
         </div>
         <footer class="dynty-loader-footer">
-            <span class="dynty-loader-footer-left"><span class="dynty-loader-build">BUILD 0.8.9.134</span><span class="dynty-loader-divider"></span><span>PYGAME WEBASSEMBLY</span></span>
+            <span class="dynty-loader-footer-left"><span class="dynty-loader-build">BUILD 0.8.9.135</span><span class="dynty-loader-divider"></span><span>PYGAME WEBASSEMBLY</span></span>
             <span class="dynty-loader-footer-status"><span class="dynty-loader-divider"></span> LOCAL SAVE STORAGE</span>
         </footer>
     </div>
