@@ -1,0 +1,41 @@
+THIRD-PARTY NOTICES - browser runtime (runtime/ folder)
+
+Dynty Tower Defense runs in the browser on the Pygbag runtime (version 0.9, CPython 3.12). The runtime files in
+runtime/ are copies of the files published by the Pygbag project at https://pygame-web.github.io/archives/ (pinned
+by SHA-256 in the build tools). They are not modified. The components below are included in those files.
+
+1. CPython 3.12 (runtime/0.9/cpython312/main.js, main.wasm, main.data)
+   Python interpreter compiled to WebAssembly with Emscripten.
+   License: Python Software Foundation License (PSF-2.0). https://docs.python.org/3/license.html
+
+2. pygame (pygame_static wheel, runtime/repo/cp312/, and the bundled pygame modules in main.data)
+   Game library used by the game.
+   License: GNU Lesser General Public License v2.1 (LGPL-2.1). Source: https://www.pygame.org/ and
+   https://github.com/pygame-community/pygame-ce
+
+3. Emscripten runtime (inside main.js and main.wasm)
+   Toolchain runtime for the WebAssembly build.
+   License: MIT License, with the University of Illinois/NCSA license for parts of LLVM.
+   https://emscripten.org/docs/getting_started/licenses.html
+
+4. Pygbag browser loader (runtime/0.9/pythons.js, vt.js, vtx.js, cpythonrc.py, empty.html)
+   Loader that starts the runtime in the page and provides the browser terminal glue.
+   License: MIT License. https://github.com/pygame-web/pygbag
+
+5. xterm.js (runtime/0.9/vt/xterm.js) and its stylesheet (runtime/0.9/vt/xterm.css)
+   Terminal emulator component used by the loader.
+   License: MIT License. https://github.com/xtermjs/xterm.js
+
+6. xterm-addon-image (runtime/0.9/vt/xterm-addon-image.js)
+   Image addon for xterm.js.
+   License: MIT License. https://github.com/xtermjs/xterm.js
+
+7. BrowserFS (runtime/0.9/browserfs.min.js)
+   In-browser file system used by the runtime.
+   License: MIT License. https://github.com/jvilk/BrowserFS
+
+8. Package index files (runtime/repo/index-090-cp312.json, repodata.json)
+   Index of the Pygbag package repository (metadata only).
+
+The full license texts are available from the upstream projects linked above. The copyright notices of the
+upstream projects are retained in the files themselves where the build kept them.

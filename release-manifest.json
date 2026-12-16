@@ -1,12 +1,81 @@
 {
     "schema_version":  1,
-    "game_version":  "0.8.9.139",
+    "game_version":  "0.8.9.141",
     "entrypoint":  "index.html",
-    "runtime_cdn":  "https://pygame-web.github.io/archives/0.9/",
+    "runtime":  {
+                    "base":  "runtime/",
+                    "key":  "self-0.9-cp312",
+                    "files":  {
+                                  "0.9/browserfs.min.js":  {
+                                                               "sha256":  "ba01fda78db31a7ba579afe74b8b56cf4636381ca1b6c54ffba20467756a627f",
+                                                               "size_bytes":  251354
+                                                           },
+                                  "0.9/cpython312/main.data":  {
+                                                                   "sha256":  "3190c58638da69b7c90616428e9a655bdb45a5842483cc7adab2aa7696a26de2",
+                                                                   "size_bytes":  7577474
+                                                               },
+                                  "0.9/cpython312/main.js":  {
+                                                                 "sha256":  "b6663c0257a5b696f85bd5920a4ee7d1a579e80e62699ea31fbe0c872a0f64f9",
+                                                                 "size_bytes":  4951434
+                                                             },
+                                  "0.9/cpython312/main.wasm":  {
+                                                                   "sha256":  "0d1fc2968ab55cad57076adea9876f00dba0749c1d93eb14cea6122945933c06",
+                                                                   "size_bytes":  12716708
+                                                               },
+                                  "0.9/cpythonrc.py":  {
+                                                           "sha256":  "b97d4ddf862207d59907bdd1b62658a2eeca479bdbf80e733bc7a66d76efc9e4",
+                                                           "size_bytes":  49169
+                                                       },
+                                  "0.9/empty.html":  {
+                                                         "sha256":  "b0693dc92f76e08bf1485b3dd9b514a2e31dfd6f39422a6b60edb722671dc98f",
+                                                         "size_bytes":  14
+                                                     },
+                                  "0.9/pythons.js":  {
+                                                         "sha256":  "e11be94dd16c29ccbb0387735df5888e0050766b2c58eae636911259e915765f",
+                                                         "size_bytes":  73841
+                                                     },
+                                  "0.9/vt.js":  {
+                                                    "sha256":  "ef5d853b3dd27ebcb62b5d88f92b51606a0a6f11c75f9af10426b8e93781c2c3",
+                                                    "size_bytes":  14656
+                                                },
+                                  "0.9/vt/xterm.css":  {
+                                                           "sha256":  "832f3f2c603b43ad4351ff04970150cc7a873014276db126a6065c6dd81e4872",
+                                                           "size_bytes":  5383
+                                                       },
+                                  "0.9/vt/xterm.js":  {
+                                                          "sha256":  "f0aea0f75f48559013ae6643c2479dd737d26da42d5524e6d2b70915ae6523c7",
+                                                          "size_bytes":  283404
+                                                      },
+                                  "0.9/vt/xterm-addon-image.js":  {
+                                                                      "sha256":  "a4795cf0998c595de120f79a69c6e522db5fff28dba7c50c1e872ea81a89fd81",
+                                                                      "size_bytes":  54544
+                                                                  },
+                                  "0.9/vtx.js":  {
+                                                     "sha256":  "4dc52b1cf95527e4ee27192a805f245e2f9cd30399d6b68cef2f7178738e20ed",
+                                                     "size_bytes":  9889
+                                                 },
+                                  "repo/cp312/pygame_static-1.0-cp312-cp312-wasm32_bi_emscripten.whl":  {
+                                                                                                            "sha256":  "8e6e6e122dec42e35e4cfc3cd033e6bc87719a7e25fad75ad2fe125aea6dd51e",
+                                                                                                            "size_bytes":  2478965
+                                                                                                        },
+                                  "repo/index-090-cp312.json":  {
+                                                                    "sha256":  "f1a831ff5f21fc07bcaf064dab66f23051925bf8f4537bdeede6a30aa0606165",
+                                                                    "size_bytes":  8808
+                                                                },
+                                  "repo/repodata.json":  {
+                                                             "sha256":  "b4feabe133e96726ef92dd275ce2967d31da17985c44b5b1815de6b0ec4200a2",
+                                                             "size_bytes":  80448
+                                                         },
+                                  "THIRD_PARTY_NOTICES.txt":  {
+                                                                  "sha256":  "50cc52d0e8191571985e7d1cc7d1fd43f2a14d146fed7f4bff6902a4c6ddd716",
+                                                                  "size_bytes":  2258
+                                                              }
+                              }
+                },
     "apk":  {
                 "file":  "endless-crafting-defense.apk",
-                "release_key":  "e1b97f62887f83a9",
-                "sha256":  "e1b97f62887f83a95749b3696ffda26eb782fc7306ba5e259d379efe45680947",
-                "size_bytes":  4458956
+                "release_key":  "b6c126d81aa5eca7",
+                "sha256":  "b6c126d81aa5eca783f6e10d80b99fc5026d673ed4cc8b0d2800a99a3a4ada96",
+                "size_bytes":  4472645
             }
 }

@@ -1,11 +1,11 @@
-<html lang="en-us"><script src="https://pygame-web.github.io/archives/0.9/pythons.js" type=module id=site data-LINES=57 data-CONSOLE=25 data-python=python3.12 data-os=vtx,fs,snd,gui async defer>#<!--
+<html lang="en-us"><script src="runtime/0.9/pythons.js" type=module id=site data-LINES=57 data-CONSOLE=25 data-python=python3.12 data-os=vtx,fs,snd,gui async defer>#<!--
 
 print("""
 Loading endless-crafting-defense from endless-crafting-defense.apk
     Pygbag Version : 0.9.2
     Template Version : 0.9.0
     Python  : 3.12
-    CDN URL : https://pygame-web.github.io/archives/0.9/
+    CDN URL : runtime/0.9/
     Screen  : 1280x720
     Title   : endless-crafting-defense
     Folder  : endless-crafting-defense
@@ -84,7 +84,7 @@ async def custom_site():
 
 
 
-    apk = "endless-crafting-defense.apk?release=e1b97f62887f83a9"
+    apk = "endless-crafting-defense.apk?release=b6c126d81aa5eca7"
 
     bundle = "endless-crafting-defense"
 
@@ -499,6 +499,35 @@ asyncio.run( custom_site() )
 })();
 
 </script>
+
+<script id="dynty-runtime-shim">
+// Pygbag runtime: requests to the pygame-web archive (package index, wheels) go to the game's own runtime/ folder.
+(function () {
+  var CDN = /^(?:https?:)?\/\/pygame-web\.github\.io\/archives\//;
+  function local(url) {
+    try {
+      var s = typeof url === "string" ? url : (url && url.url) || String(url);
+      var m = CDN.exec(s);
+      // The path after the archive prefix; a doubled slash inside it becomes one.
+      if (m) return new URL("runtime/" + s.slice(m[0].length).replace(/\/{2,}/g, "/"), document.baseURI).href;
+    } catch (e) {}
+    return null;
+  }
+  var f = window.fetch;
+  if (f) window.fetch = function (input, init) {
+    var l = local(input);
+    if (l) input = typeof input === "string" ? l : new Request(l, input);
+    return f.call(this, input, init);
+  };
+  var o = XMLHttpRequest.prototype.open;
+  XMLHttpRequest.prototype.open = function (m, url) {
+    var l = local(url);
+    var a = Array.prototype.slice.call(arguments);
+    if (l) a[1] = l;
+    return o.apply(this, a);
+  };
+})();
+</script>
 <!--
 //=============================================================================
 //
@@ -529,7 +558,7 @@ config = {
     can_close : 0,
     archive : "endless-crafting-defense",
     gui_debug : 3,
-    cdn : "https://pygame-web.github.io/archives/0.9/",
+    cdn : new URL("runtime/0.9/", document.baseURI).href,
     autorun : 0,
     PYBUILD : "3.12"
 }
@@ -542,9 +571,9 @@ config = {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes"/>
-    <link rel="prefetch" href="https://pygame-web.github.io/archives/0.9/vt/xterm.js">
-    <link rel="prefetch" href="https://pygame-web.github.io/archives/0.9/vt/xterm-addon-image.js">
-    <link rel="prefetch" href="https://pygame-web.github.io/archives/0.9/vt/xterm-addon-image.js">
+    <link rel="prefetch" href="runtime/0.9/vt/xterm.js">
+    <link rel="prefetch" href="runtime/0.9/vt/xterm-addon-image.js">
+    <link rel="prefetch" href="runtime/0.9/vt/xterm-addon-image.js">
 
 
     <link rel="icon" type="image/png" href="favicon.png" sizes="16x16">
@@ -626,7 +655,7 @@ config = {
         }
     </style>
 
-    <script src="https://pygame-web.github.io/archives/0.9//browserfs.min.js"></script>
+    <script src="runtime/0.9/browserfs.min.js"></script>
 
 
 <style id="dynty-loader-style">
@@ -1476,7 +1505,7 @@ frameborder="1"
                 mozallowfullscreen="true"
                 sandbox="allow-same-origin allow-top-navigation allow-scripts allow-pointer-lock"
                 allow="autoplay; fullscreen *; geolocation; microphone; camera; midi; monetization; xr-spatial-tracking; gamepad; gyroscope; accelerometer; xr; cross-origin-isolated"
-                src="https://pygame-web.github.io/archives/0.9/empty.html"
+                src="runtime/0.9/empty.html"
                 scrolling="yes">
             </iframe>
         </div>
@@ -1587,7 +1616,7 @@ frameborder="1"
             <div class="dynty-loader-progress-meta"><span>ENGINE INITIALIZATION</span><span id="dynty-loader-percent">08%</span></div>
         </div>
         <footer class="dynty-loader-footer">
-            <span class="dynty-loader-footer-left"><span class="dynty-loader-build">BUILD 0.8.9.139</span><span class="dynty-loader-divider"></span><span>PYGAME WEBASSEMBLY</span></span>
+            <span class="dynty-loader-footer-left"><span class="dynty-loader-build">BUILD 0.8.9.141</span><span class="dynty-loader-divider"></span><span>PYGAME WEBASSEMBLY</span></span>
             <span class="dynty-loader-footer-status"><span class="dynty-loader-divider"></span> LOCAL SAVE STORAGE</span>
         </footer>
     </div>
@@ -1599,7 +1628,7 @@ frameborder="1"
   if (!("serviceWorker" in navigator)) return;
   var pending = [], seen = {}, timer = 0;
   function cacheable(name) {
-    return name.indexOf("/archives/") >= 0 || /\.apk(\?|$)/.test(name);
+    return name.indexOf("/runtime/") >= 0 || /\.apk(\?|$)/.test(name);
   }
   function flush() {
     timer = 0;
