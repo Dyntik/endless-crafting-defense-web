@@ -84,7 +84,7 @@ async def custom_site():
 
 
 
-    apk = "endless-crafting-defense.apk?release=1cd809e75beeb3ca"
+    apk = "endless-crafting-defense.apk?release=d3fe79d73c6f0320"
 
     bundle = "endless-crafting-defense"
 
@@ -1368,6 +1368,55 @@ config = {
 <meta name="theme-color" content="#0a0f1c">
 <meta name="apple-mobile-web-app-title" content="Dynty TD">
 <link rel="apple-touch-icon" href="icon-192.png">
+<script id="dynty-install">
+(function () {
+  var deferred = null;
+  var IOS_KEY = "dynty-install-ios-seen";
+  function standalone() {
+    try {
+      return window.matchMedia("(display-mode: standalone)").matches
+        || window.matchMedia("(display-mode: fullscreen)").matches
+        || window.navigator.standalone === true;
+    } catch (e) { return false; }
+  }
+  function iosSafari() {
+    var ua = navigator.userAgent || "";
+    return /iPhone|iPad|iPod/.test(ua) && !/CriOS|FxiOS|EdgiOS/.test(ua);
+  }
+  function iosSeen() {
+    try { return window.localStorage.getItem(IOS_KEY) === "1"; } catch (e) { return false; }
+  }
+  function refresh() {
+    if (standalone()) { window.dyntyInstallOffer = ""; return; }
+    if (deferred) { window.dyntyInstallOffer = "install"; return; }
+    window.dyntyInstallOffer = (iosSafari() && !iosSeen()) ? "ios" : "";
+  }
+  window.dyntyInstallOffer = "";
+  window.dyntyInstallPrompt = function () {
+    if (!deferred) return false;
+    var event = deferred;
+    deferred = null;
+    refresh();
+    try {
+      event.prompt();
+      if (event.userChoice) event.userChoice.then(refresh, refresh);
+      return true;
+    } catch (e) { return false; };
+  };
+  window.dyntyInstallIOSSeen = function () {
+    try { window.localStorage.setItem(IOS_KEY, "1"); } catch (e) {}
+    refresh();
+  };
+  window.addEventListener("beforeinstallprompt", function (event) {
+    event.preventDefault();
+    deferred = event;
+    refresh();
+  });
+  window.addEventListener("appinstalled", function () { deferred = null; refresh(); });
+  window.addEventListener("load", refresh);
+  refresh();
+})();
+</script>
 </head>
 
 <body>
@@ -1538,7 +1587,7 @@ frameborder="1"
             <div class="dynty-loader-progress-meta"><span>ENGINE INITIALIZATION</span><span id="dynty-loader-percent">08%</span></div>
         </div>
         <footer class="dynty-loader-footer">
-            <span class="dynty-loader-footer-left"><span class="dynty-loader-build">BUILD 0.8.9.136</span><span class="dynty-loader-divider"></span><span>PYGAME WEBASSEMBLY</span></span>
+            <span class="dynty-loader-footer-left"><span class="dynty-loader-build">BUILD 0.8.9.137</span><span class="dynty-loader-divider"></span><span>PYGAME WEBASSEMBLY</span></span>
             <span class="dynty-loader-footer-status"><span class="dynty-loader-divider"></span> LOCAL SAVE STORAGE</span>
         </footer>
     </div>
