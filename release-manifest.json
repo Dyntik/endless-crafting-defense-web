@@ -1,12 +1,12 @@
 {
     "schema_version":  1,
-    "game_version":  "0.8.9.135",
+    "game_version":  "0.8.9.136",
     "entrypoint":  "index.html",
     "runtime_cdn":  "https://pygame-web.github.io/archives/0.9/",
     "apk":  {
                 "file":  "endless-crafting-defense.apk",
-                "release_key":  "26fdd4ce188cac32",
-                "sha256":  "26fdd4ce188cac3291b4c98527496046f5f4a939eb07410e1b18c6e0b71783f7",
-                "size_bytes":  6898698
+                "release_key":  "1cd809e75beeb3ca",
+                "sha256":  "1cd809e75beeb3cafaf3d73daa1a7ef8536ee8bc38f41fb7d3b6720bc1e8a955",
+                "size_bytes":  6900546
             }
 }

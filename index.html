@@ -84,7 +84,7 @@ async def custom_site():
 
 
 
-    apk = "endless-crafting-defense.apk?release=26fdd4ce188cac32"
+    apk = "endless-crafting-defense.apk?release=1cd809e75beeb3ca"
 
     bundle = "endless-crafting-defense"
 
@@ -212,10 +212,15 @@ asyncio.run( custom_site() )
 # do not alter that comment block it is separating python code from html code
 # =============================================================================
 # --></script><head>
+<script id="dynty-ads-default">window.DYNTY_ADS_DEFAULT="test";</script>
 <script id="dynty-adsense-bridge">
 /*
  * Rewarded ads bridge for the self-hosted web build (Google AdSense H5 Games Ads, Ad Placement API).
- * Inlined into <head> before the Pygbag runtime starts (customize_browser_html.py --ads test|live).
+ * Inlined into <head> before the Pygbag runtime starts (customize_browser_html.py --ads). The bridge injects
+ * the AdSense loader itself, so the mode can change without a release (tools/dev/ads_mode.py):
+ *   window.DYNTY_ADS_DEFAULT = "live" | "test" | "off"   (written by customize_browser_html.py)
+ *   ?ads=test|live|off|default  per-browser override, stored in localStorage "dynty-ads-mode" ("default" clears it)
+ *   window.dyntyAdsMode()        effective mode
  *
  * Exposes window.dyntyRewardedAds for src/systems/rewarded_ads.py (PygbagRewardedAdProvider):
  *   requestRewardedAd(requestId) -> boolean   (false = rejected, the game reports an error)
@@ -233,6 +238,54 @@ asyncio.run( custom_site() )
   var adsenseFailed = false;
   var adShowing = false;
   var suspendedContexts = [];
+
+  var ADSENSE_CLIENT = "ca-pub-5253891783949467";
+  var LOADER_URL = "https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js";
+  var MODE_KEY = "dynty-ads-mode";
+  var MODES = { test: true, live: true, off: true };
+
+  function validMode(value) {
+    return typeof value === "string" && MODES[value] === true ? value : null;
+  }
+
+  function readStoredMode() {
+    try { return validMode(window.localStorage.getItem(MODE_KEY)); } catch (e) { return null; }
+  }
+
+  function writeStoredMode(value) {
+    try {
+      if (value === null) window.localStorage.removeItem(MODE_KEY);
+      else window.localStorage.setItem(MODE_KEY, value);
+    } catch (e) {}
+  }
+
+  function urlAdsParam() {
+    try {
+      var match = /[?&]ads=([^&#]*)/.exec(window.location.search || "");
+      return match ? decodeURIComponent(match[1]) : null;
+    } catch (e) { return null; }
+  }
+
+  // URL param > localStorage override > DYNTY_ADS_DEFAULT. Anything unknown means off.
+  function resolveAdsMode() {
+    var param = urlAdsParam();
+    if (param === "default") writeStoredMode(null);
+    else if (validMode(param)) {
+      writeStoredMode(param);
+      return { mode: param, source: "override" };
+    }
+    var stored = readStoredMode();
+    if (stored) return { mode: stored, source: "override" };
+    var fallback = validMode(window.DYNTY_ADS_DEFAULT);
+    return fallback ? { mode: fallback, source: "default" } : { mode: "off", source: "missing default" };
+  }
+
+  var resolved = resolveAdsMode();
+  var adsMode = resolved.mode;
+
+  function adsDisabled() {
+    return adsenseFailed || adsMode === "off";
+  }
 
   // Remember every AudioContext so it can be paused during an ad and resumed afterwards.
   // Must run before Pygbag creates its audio context; a missing constructor is simply skipped.
@@ -299,7 +352,7 @@ asyncio.run( custom_site() )
   // Ad Placement API breakStatus -> terminal status, used only when no adViewed/adDismissed came first.
   function statusFromBreak(breakStatus) {
     if (breakStatus === "notReady" || breakStatus === "noAdPreloaded" ||
-        breakStatus === "frequencyCapped" || breakStatus === "ignored") {
+        breakStatus === "frequencyCapped" || breakStatus === "ignored" || breakStatus === "other") {
       return "no_fill";
     }
     return "error";
@@ -308,7 +361,7 @@ asyncio.run( custom_site() )
   function startAdBreak(requestId) {
     var record = requests[requestId];
     var adBreakFn = window.adBreak;
-    if (typeof adBreakFn !== "function" || adsenseFailed) {
+    if (typeof adBreakFn !== "function" || adsDisabled()) {
       setTimeout(function () { finish(requestId, "no_fill"); }, 0);
       return;
     }
@@ -376,7 +429,7 @@ asyncio.run( custom_site() )
   function dyntyInterstitial(type, name) {
     try {
       if (!INTERSTITIAL_TYPES[type] || typeof name !== "string" || name === "") return false;
-      if (typeof window.adBreak !== "function" || adsenseFailed || adShowing || inFlight !== null) return false;
+      if (typeof window.adBreak !== "function" || adsDisabled() || adShowing || inFlight !== null) return false;
       window.adBreak({
         type: type,
         name: name,
@@ -408,6 +461,16 @@ asyncio.run( custom_site() )
   });
   window.dyntyInterstitial = dyntyInterstitial;
   window.dyntyAdPlaying = function () { return adShowing; };
+  window.dyntyAdsMode = function () { return adsMode; };
+
+  // Loader failure (offline, ad blocker): every request resolves to no_fill at once.
+  function markAdsenseFailed() {
+    adsenseFailed = true;
+    Object.keys(requests).forEach(function (id) {
+      if (!requests[id].result) finish(id, "no_fill");
+    });
+  }
+  window.dyntyAdsenseLoadFailed = markAdsenseFailed;
 
   // Queue the Google ad API before its loader script arrives (the loader drains the queue).
   window.adsbygoogle = window.adsbygoogle || [];
@@ -416,17 +479,26 @@ asyncio.run( custom_site() )
   };
   window.adConfig({ preloadAdBreaks: "on", sound: "on" });
 
-  // Loader failure (offline, ad blocker): every request resolves to no_fill at once.
-  window.dyntyAdsenseLoadFailed = function () {
-    adsenseFailed = true;
-    Object.keys(requests).forEach(function (id) {
-      if (!requests[id].result) finish(id, "no_fill");
-    });
-  };
+  // The loader is injected here, synchronously in <head>. Off mode loads nothing.
+  function injectLoader() {
+    var script = document.createElement("script");
+    script.async = true;
+    script.src = LOADER_URL + "?client=" + ADSENSE_CLIENT;
+    script.setAttribute("data-ad-client", ADSENSE_CLIENT);
+    if (adsMode === "test") script.setAttribute("data-adbreak-test", "on");
+    script.setAttribute("data-ad-frequency-hint", "120s");
+    script.setAttribute("crossorigin", "anonymous");
+    script.onerror = function () { markAdsenseFailed(); };
+    (document.head || document.documentElement).appendChild(script);
+  }
+
+  if (adsMode !== "off") {
+    try { injectLoader(); } catch (e) { markAdsenseFailed(); }
+  }
+  console.log("[ads] mode=" + adsMode + " (" + resolved.source + ")");
 })();
 
 </script>
-<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5253891783949467" data-ad-client="ca-pub-5253891783949467" data-adbreak-test="on" data-ad-frequency-hint="120s" crossorigin="anonymous" onerror="window.dyntyAdsenseLoadFailed&&window.dyntyAdsenseLoadFailed()"></script>
 <!--
 //=============================================================================
 //
@@ -1466,7 +1538,7 @@ frameborder="1"
             <div class="dynty-loader-progress-meta"><span>ENGINE INITIALIZATION</span><span id="dynty-loader-percent">08%</span></div>
         </div>
         <footer class="dynty-loader-footer">
-            <span class="dynty-loader-footer-left"><span class="dynty-loader-build">BUILD 0.8.9.135</span><span class="dynty-loader-divider"></span><span>PYGAME WEBASSEMBLY</span></span>
+            <span class="dynty-loader-footer-left"><span class="dynty-loader-build">BUILD 0.8.9.136</span><span class="dynty-loader-divider"></span><span>PYGAME WEBASSEMBLY</span></span>
             <span class="dynty-loader-footer-status"><span class="dynty-loader-divider"></span> LOCAL SAVE STORAGE</span>
         </footer>
     </div>
