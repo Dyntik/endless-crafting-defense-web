@@ -84,7 +84,7 @@ async def custom_site():
 
 
 
-    apk = "endless-crafting-defense.apk?release=b6c126d81aa5eca7"
+    apk = "endless-crafting-defense.apk?release=d39fa45f15194c25"
 
     bundle = "endless-crafting-defense"
 
@@ -227,22 +227,41 @@ asyncio.run( custom_site() )
  *   takeResult(requestId)        -> JSON string {requestId, transactionId, status} once terminal, else ""
  *   status: granted | closed | no_fill | error
  *
+ * Android app (user agent contains "DyntyAndroid/"): AdSense is never loaded. The same window.dyntyRewardedAds
+ * and window.dyntyInterstitial surface routes to the native bridge instead:
+ *   window.DyntyAndroid.showRewarded(reqId) / showInterstitial(reqId) / adsReady()
+ *   native answers window.__dyntyAdResult(reqId, status): "opened" (ad on screen) stops the 60 s timeout and
+ *   waits for the final status; viewed -> granted, dismissed -> closed, unavailable (or no final answer within
+ *   60 s of the request, before "opened") -> no_fill. Rewards are granted only on "viewed".
+ *
  * Rules: never throw, never block the game; audio contexts are suspended while an ad plays.
  */
 (function () {
   "use strict";
 
   var SHOW_TIMEOUT_MS = 30000;
+  var ANDROID_TIMEOUT_MS = 60000;
   var requests = {};
   var inFlight = null;
   var adsenseFailed = false;
   var adShowing = false;
   var suspendedContexts = [];
+  var androidPending = {};
+  var androidSeq = 0;
 
   var ADSENSE_CLIENT = "ca-pub-5253891783949467";
   var LOADER_URL = "https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js";
   var MODE_KEY = "dynty-ads-mode";
   var MODES = { test: true, live: true, off: true };
+
+  function isAndroidApp() {
+    try {
+      return String((window.navigator && window.navigator.userAgent) || "").indexOf("DyntyAndroid/") >= 0;
+    } catch (e) { return false; }
+  }
+  var androidApp = isAndroidApp();
+  // The app accepts only this id shape (AdsBridge.kt ID_RE); anything else gets no native call.
+  var NATIVE_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
   function validMode(value) {
     return typeof value === "string" && MODES[value] === true ? value : null;
@@ -346,7 +365,108 @@ asyncio.run( custom_site() )
     });
     if (inFlight === requestId) inFlight = null;
     if (record.timer) clearTimeout(record.timer);
+    if (androidPending["rw-" + requestId]) {
+      // Timed out (or ended) while the native ad was still pending: a late native answer is ignored.
+      delete androidPending["rw-" + requestId];
+      adShowing = false;
+    }
     if (!adShowing) resumeAudio();
+  }
+
+  // ---- Android app bridge (window.DyntyAndroid, see the header) ----
+
+  function androidBridge() {
+    var bridge = window.DyntyAndroid;
+    if (!bridge || typeof bridge.showRewarded !== "function" || typeof bridge.showInterstitial !== "function") {
+      return null;
+    }
+    return bridge;
+  }
+
+  // adsReady() false (nothing preloaded yet) counts as no fill; a throwing bridge is treated the same way.
+  function androidReady(bridge) {
+    try {
+      return typeof bridge.adsReady !== "function" || bridge.adsReady() === true;
+    } catch (e) { return false; }
+  }
+
+  function nativeStatus(status) {
+    if (status === "viewed") return "granted";
+    if (status === "dismissed") return "closed";
+    return "no_fill";
+  }
+
+  function androidShowRewarded(requestId) {
+    var bridge = androidBridge();
+    if (!bridge || adsDisabled() || !androidReady(bridge)) {
+      setTimeout(function () { finish(requestId, "no_fill"); }, 0);
+      return;
+    }
+    var nativeId = "rw-" + requestId;
+    if (!NATIVE_ID_RE.test(nativeId)) {
+      setTimeout(function () { finish(requestId, "no_fill"); }, 0);
+      return;
+    }
+    androidPending[nativeId] = { kind: "rewarded" };
+    adShowing = true;
+    suspendAudio();
+    try {
+      bridge.showRewarded(nativeId);
+    } catch (e) {
+      delete androidPending[nativeId];
+      adShowing = false;
+      resumeAudio();
+      finish(requestId, "error");
+    }
+  }
+
+  function androidShowInterstitial() {
+    var bridge = androidBridge();
+    if (!bridge || !androidReady(bridge)) return false;
+    androidSeq += 1;
+    var nativeId = "in-" + androidSeq;
+    var entry = { kind: "interstitial", timer: null };
+    androidPending[nativeId] = entry;
+    adShowing = true;
+    suspendAudio();
+    entry.timer = setTimeout(function () { window.__dyntyAdResult(nativeId, "unavailable"); }, ANDROID_TIMEOUT_MS);
+    try {
+      bridge.showInterstitial(nativeId);
+    } catch (e) {
+      window.__dyntyAdResult(nativeId, "unavailable");
+      return false;
+    }
+    return true;
+  }
+
+  if (androidApp) {
+    // Called by the app on the UI thread: "opened" once when the ad is on screen, then one final status
+    // (see the header for the mapping).
+    window.__dyntyAdResult = function (reqId, status) {
+      try {
+        var pending = androidPending[reqId];
+        if (!pending) return;
+        if (status === "opened") {
+          // The ad is on screen: a long video must not time out. Only the final status ends the request.
+          if (pending.kind === "rewarded") {
+            var record = requests[reqId.slice(3)];  // "rw-" + requestId
+            if (record && record.timer) { clearTimeout(record.timer); record.timer = null; }
+          } else if (pending.timer) {
+            clearTimeout(pending.timer);
+            pending.timer = null;
+          }
+          return;
+        }
+        delete androidPending[reqId];
+        if (pending.timer) clearTimeout(pending.timer);
+        adShowing = false;
+        if (pending.kind === "rewarded") {
+          finish(reqId.slice(3), nativeStatus(status));  // "rw-" + requestId
+        } else {
+          resumeAudio();
+        }
+      } catch (e) {}
+    };
   }
 
   // Ad Placement API breakStatus -> terminal status, used only when no adViewed/adDismissed came first.
@@ -359,6 +479,10 @@ asyncio.run( custom_site() )
   }
 
   function startAdBreak(requestId) {
+    if (androidApp) {
+      androidShowRewarded(requestId);
+      return;
+    }
     var record = requests[requestId];
     var adBreakFn = window.adBreak;
     if (typeof adBreakFn !== "function" || adsDisabled()) {
@@ -403,7 +527,11 @@ asyncio.run( custom_site() )
       };
       requests[requestId] = record;
       inFlight = requestId;
-      record.timer = setTimeout(function () { finish(requestId, "error"); }, SHOW_TIMEOUT_MS);
+      if (androidApp) {
+        record.timer = setTimeout(function () { finish(requestId, "no_fill"); }, ANDROID_TIMEOUT_MS);
+      } else {
+        record.timer = setTimeout(function () { finish(requestId, "error"); }, SHOW_TIMEOUT_MS);
+      }
       startAdBreak(requestId);
       return true;
     } catch (e) {
@@ -429,7 +557,9 @@ asyncio.run( custom_site() )
   function dyntyInterstitial(type, name) {
     try {
       if (!INTERSTITIAL_TYPES[type] || typeof name !== "string" || name === "") return false;
-      if (typeof window.adBreak !== "function" || adsDisabled() || adShowing || inFlight !== null) return false;
+      if (adsDisabled() || adShowing || inFlight !== null) return false;
+      if (androidApp) return androidShowInterstitial();
+      if (typeof window.adBreak !== "function") return false;
       window.adBreak({
         type: type,
         name: name,
@@ -472,12 +602,15 @@ asyncio.run( custom_site() )
   }
   window.dyntyAdsenseLoadFailed = markAdsenseFailed;
 
-  // Queue the Google ad API before its loader script arrives (the loader drains the queue).
-  window.adsbygoogle = window.adsbygoogle || [];
-  window.adBreak = window.adConfig = function (options) {
-    try { window.adsbygoogle.push(options); } catch (e) {}
-  };
-  window.adConfig({ preloadAdBreaks: "on", sound: "on" });
+  // Queue the Google ad API before its loader script arrives (the loader drains the queue). The Android app
+  // has no adsbygoogle at all (AdSense is not allowed inside the app).
+  if (!androidApp) {
+    window.adsbygoogle = window.adsbygoogle || [];
+    window.adBreak = window.adConfig = function (options) {
+      try { window.adsbygoogle.push(options); } catch (e) {}
+    };
+    window.adConfig({ preloadAdBreaks: "on", sound: "on" });
+  }
 
   // The loader is injected here, synchronously in <head>. Off mode loads nothing.
   function injectLoader() {
@@ -492,10 +625,10 @@ asyncio.run( custom_site() )
     (document.head || document.documentElement).appendChild(script);
   }
 
-  if (adsMode !== "off") {
+  if (adsMode !== "off" && !androidApp) {
     try { injectLoader(); } catch (e) { markAdsenseFailed(); }
   }
-  console.log("[ads] mode=" + adsMode + " (" + resolved.source + ")");
+  console.log("[ads] mode=" + adsMode + " (" + resolved.source + ")" + (androidApp ? " android app" : ""));
 })();
 
 </script>
@@ -659,7 +792,7 @@ config = {
 
 
 <style id="dynty-loader-style">
-    body { background: #0a0f1c; }
+    body { background: #0a0e13; }
     #dynty-loader {
         position: fixed;
         inset: 0;
@@ -667,8 +800,8 @@ config = {
         display: grid;
         place-items: center;
         overflow: hidden;
-        color: #e8eefc;
-        background: #0a0f1c;
+        color: #cdd7e1;
+        background: #0a0e13;
         opacity: 1;
         visibility: visible;
         transition: opacity 420ms ease, visibility 420ms ease;
@@ -681,9 +814,9 @@ config = {
         z-index: -1;
         content: "";
         background-image:
-            linear-gradient(rgba(150, 214, 255, 0.04) 1px, transparent 1px),
-            linear-gradient(90deg, rgba(150, 214, 255, 0.04) 1px, transparent 1px),
-            linear-gradient(115deg, transparent 0 67%, rgba(255, 207, 112, 0.035) 67.1%, transparent 67.3%);
+            linear-gradient(rgba(127, 211, 255, 0.04) 1px, transparent 1px),
+            linear-gradient(90deg, rgba(127, 211, 255, 0.04) 1px, transparent 1px),
+            linear-gradient(115deg, transparent 0 67%, rgba(238, 243, 247, 0.035) 67.1%, transparent 67.3%);
         background-size: 48px 48px, 48px 48px, 100% 100%;
         mask-image: linear-gradient(to bottom, transparent, #000 22%, #000 78%, transparent);
     }
@@ -706,7 +839,7 @@ config = {
         box-sizing: border-box;
         width: 14px;
         height: 14px;
-        border: 0 solid #96d6ff;
+        border: 0 solid #7fd3ff;
         opacity: 0.6;
         pointer-events: none;
     }
@@ -721,7 +854,7 @@ config = {
     }
     .dynty-loader-header {
         padding-bottom: 18px;
-        border-bottom: 1px solid #2a3654;
+        border-bottom: 1px solid #1f2b36;
     }
     .dynty-loader-brand { display: flex; align-items: center; gap: 12px; }
     .dynty-loader-mark {
@@ -729,46 +862,46 @@ config = {
         width: 34px;
         height: 34px;
         place-items: center;
-        border: 1px solid #ffcf70;
-        color: #ffcf70;
+        border: 1px solid #eef3f7;
+        color: #eef3f7;
         font-size: 14px;
         font-weight: 800;
     }
-    .dynty-loader-name { font-size: 14px; font-weight: 700; color: #e8eefc; }
-    .dynty-loader-name span { color: #8a98b8; font-weight: 400; }
-    .dynty-loader-edition { color: #8a98b8; font-size: 11px; }
-    .dynty-loader-edition b { margin-left: 8px; color: #ffcf70; font-weight: 600; }
+    .dynty-loader-name { font-size: 14px; font-weight: 700; color: #cdd7e1; }
+    .dynty-loader-name span { color: #6d7d8c; font-weight: 400; }
+    .dynty-loader-edition { color: #6d7d8c; font-size: 11px; }
+    .dynty-loader-edition b { margin-left: 8px; color: #eef3f7; font-weight: 600; }
     .dynty-loader-led {
         display: inline-block;
         width: 6px;
         height: 6px;
         margin-right: 8px;
         border-radius: 50%;
-        background: #96d6ff;
-        box-shadow: 0 0 8px #96d6ff;
+        background: #7fd3ff;
+        box-shadow: 0 0 8px #7fd3ff;
         vertical-align: middle;
         animation: dynty-loader-led 2s ease-in-out infinite;
     }
     .dynty-loader-copy { padding: 66px 0 52px; }
-    .dynty-loader-kicker { margin: 0 0 18px; color: #96d6ff; font-size: 12px; }
-    .dynty-loader-kicker span { color: #8a98b8; }
+    .dynty-loader-kicker { margin: 0 0 18px; color: #7fd3ff; font-size: 12px; }
+    .dynty-loader-kicker span { color: #6d7d8c; }
     .dynty-loader-copy h1 { margin: 0; font-size: 44px; line-height: 1.08; font-weight: 650; }
-    .dynty-loader-copy h1 span { color: #ffcf70; }
+    .dynty-loader-copy h1 span { color: #eef3f7; }
     .dynty-loader-stage-row { display: flex; align-items: center; gap: 10px; margin-top: 22px; }
     .dynty-loader-pulse {
         width: 7px;
         height: 7px;
         border-radius: 50%;
-        background: #ffcf70;
-        box-shadow: 0 0 14px rgba(255, 207, 112, 0.55);
+        background: #eef3f7;
+        box-shadow: 0 0 14px rgba(238, 243, 247, 0.55);
         animation: dynty-loader-pulse 1.4s ease-in-out infinite;
     }
-    #dynty-loader-stage { color: #8a98b8; font-size: 14px; }
+    #dynty-loader-stage { color: #6d7d8c; font-size: 14px; }
     .dynty-loader-log {
         height: 48px;
         margin-top: 14px;
         overflow: hidden;
-        color: #8a98b8;
+        color: #6d7d8c;
         font-family: "Cascadia Mono", Consolas, "Courier New", monospace;
         font-size: 11px;
         line-height: 16px;
@@ -776,12 +909,12 @@ config = {
     }
     .dynty-loader-log-line { height: 16px; overflow: hidden; white-space: pre; }
     .dynty-loader-log-line.is-old { opacity: .45; }
-    .dynty-loader-log-line.is-new { color: #e8eefc; }
+    .dynty-loader-log-line.is-new { color: #cdd7e1; }
     .dynty-loader-cursor { animation: dynty-loader-blink 1s steps(2) infinite; }
     .dynty-loader-progress-track {
         height: 7px;
         overflow: hidden;
-        background: #18223a;
+        background: #162029;
         -webkit-mask-image: repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 8px);
         mask-image: repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 8px);
     }
@@ -789,7 +922,7 @@ config = {
         position: relative;
         width: 8%;
         height: 100%;
-        background: linear-gradient(90deg, #ffcf70, #96d6ff);
+        background: linear-gradient(90deg, #eef3f7, #7fd3ff);
         transition: width 500ms cubic-bezier(.2, .75, .2, 1);
     }
     #dynty-loader-progress::after {
@@ -799,12 +932,12 @@ config = {
         background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .55), transparent);
         animation: dynty-loader-sheen 1.5s ease-in-out infinite;
     }
-    .dynty-loader-progress-meta { margin-top: 12px; color: #8a98b8; font-size: 11px; }
-    #dynty-loader-percent { color: #e8eefc; font-size: 13px; font-variant-numeric: tabular-nums; }
-    .dynty-loader-footer { margin-top: 48px; color: #8a98b8; font-size: 10px; }
+    .dynty-loader-progress-meta { margin-top: 12px; color: #6d7d8c; font-size: 11px; }
+    #dynty-loader-percent { color: #cdd7e1; font-size: 13px; font-variant-numeric: tabular-nums; }
+    .dynty-loader-footer { margin-top: 48px; color: #6d7d8c; font-size: 10px; }
     .dynty-loader-footer-left { display: flex; align-items: center; }
-    .dynty-loader-build { font-family: "Cascadia Mono", Consolas, "Courier New", monospace; color: #96d6ff; letter-spacing: .04em; }
-    .dynty-loader-divider { width: 1px; height: 14px; margin: 0 12px; background: #2a3654; }
+    .dynty-loader-build { font-family: "Cascadia Mono", Consolas, "Courier New", monospace; color: #7fd3ff; letter-spacing: .04em; }
+    .dynty-loader-divider { width: 1px; height: 14px; margin: 0 12px; background: #1f2b36; }
     .dynty-loader-footer-status { display: flex; align-items: center; }
     @keyframes dynty-loader-arrive { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
     @keyframes dynty-loader-pulse { 50% { opacity: .35; transform: scale(.78); } }
@@ -846,8 +979,11 @@ config = {
     meta.setAttribute("content", "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover");
     var style = document.createElement("style");
     style.id = "dynty-mobile-style";
-    style.textContent = "\nhtml.dynty-mobile, html.dynty-mobile body {\n    height: 100vh;\n    height: 100dvh;\n    margin: 0;\n    overflow: hidden;\n    overscroll-behavior: none;\n    -webkit-touch-callout: none;\n    -webkit-user-select: none;\n    user-select: none;\n    -webkit-tap-highlight-color: transparent;\n}\nhtml.dynty-mobile canvas.emscripten {\n    display: block;\n    margin: 0 !important;\n    width: 100% !important;\n    height: 100% !important;\n    touch-action: none;\n    overscroll-behavior: none;\n    -webkit-touch-callout: none;\n    -webkit-user-select: none;\n    user-select: none;\n}\n.dynty-loader-extra { margin-top: 18px; color: #8a98b8; font-size: 12px; }\n#dynty-loader-elapsed { font-variant-numeric: tabular-nums; }\n#dynty-loader-hint { margin: 10px 0 0; color: #ffcf70; font-size: 12px; }\n#dynty-loader-diag { margin-top: 14px; padding-top: 10px; border-top: 1px solid #2a3654; }\n#dynty-loader-diag summary { cursor: pointer; color: #e8eefc; }\n#dynty-loader-diag summary.has-errors { color: #ff6b6b; }\n#dynty-loader-diag-log {\n    max-height: 140px;\n    overflow: auto;\n    margin: 8px 0;\n    padding: 8px;\n    background: rgba(0, 0, 0, .35);\n    color: #8a98b8;\n    font: 11px/1.4 \"Cascadia Mono\", Consolas, \"Courier New\", monospace;\n    white-space: pre-wrap;\n    word-break: break-word;\n    -webkit-user-select: text;\n    user-select: text;\n}\n#dynty-loader-copy-btn {\n    height: 26px;\n    padding: 0 10px;\n    border: 1px solid #ffcf70;\n    border-radius: 3px;\n    background: transparent;\n    color: #ffcf70;\n    font: 600 11px \"Bahnschrift\", \"Segoe UI\", sans-serif;\n}\n";
+    style.textContent = "\nhtml.dynty-mobile, html.dynty-mobile body {\n    height: 100vh;\n    height: 100dvh;\n    margin: 0;\n    overflow: hidden;\n    overscroll-behavior: none;\n    -webkit-touch-callout: none;\n    -webkit-user-select: none;\n    user-select: none;\n    -webkit-tap-highlight-color: transparent;\n}\nhtml.dynty-mobile canvas.emscripten {\n    display: block;\n    margin: 0 !important;\n    width: 100% !important;\n    height: 100% !important;\n    touch-action: none;\n    overscroll-behavior: none;\n    -webkit-touch-callout: none;\n    -webkit-user-select: none;\n    user-select: none;\n}\n.dynty-loader-extra { margin-top: 18px; color: #6d7d8c; font-size: 12px; }\n#dynty-loader-elapsed { font-variant-numeric: tabular-nums; }\n#dynty-loader-hint { margin: 10px 0 0; color: #eef3f7; font-size: 12px; }\n#dynty-loader-diag { margin-top: 14px; padding-top: 10px; border-top: 1px solid #1f2b36; }\n#dynty-loader-diag summary { cursor: pointer; color: #cdd7e1; }\n#dynty-loader-diag summary.has-errors { color: #ff6b6b; }\n#dynty-loader-diag-log {\n    max-height: 140px;\n    overflow: auto;\n    margin: 8px 0;\n    padding: 8px;\n    background: rgba(0, 0, 0, .35);\n    color: #6d7d8c;\n    font: 11px/1.4 \"Cascadia Mono\", Consolas, \"Courier New\", monospace;\n    white-space: pre-wrap;\n    word-break: break-word;\n    -webkit-user-select: text;\n    user-select: text;\n}\n#dynty-loader-copy-btn {\n    height: 26px;\n    padding: 0 10px;\n    border: 1px solid #eef3f7;\n    border-radius: 3px;\n    background: transparent;\n    color: #eef3f7;\n    font: 600 11px \"Bahnschrift\", \"Segoe UI\", sans-serif;\n}\n";
     document.head.appendChild(style);
+    // Android app (UA marker DyntyAndroid/): the native shell is full screen, so no fullscreen request, hint or
+    // back guard here. The mobile layout above still applies.
+    if (/DyntyAndroid\//.test(navigator.userAgent || "")) return;
 
     // Full screen on touch devices. Browsers only grant full screen inside a user gesture, so every touch that
     // lands while the page is not full screen asks again (plus landscape lock where supported). Visibility and
@@ -1394,11 +1530,18 @@ config = {
     }, 1000);
 </script>
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#0a0f1c">
+<meta name="theme-color" content="#0a0e13">
 <meta name="apple-mobile-web-app-title" content="Dynty TD">
 <link rel="apple-touch-icon" href="icon-192.png">
 <script id="dynty-install">
 (function () {
+  // Android app (UA marker DyntyAndroid/): the store installs the app, so nothing is offered (no install UI).
+  if (/DyntyAndroid\//.test(navigator.userAgent || "")) {
+    window.dyntyInstallOffer = "";
+    window.dyntyInstallPrompt = function () { return false; };
+    window.dyntyInstallIOSSeen = function () {};
+    return;
+  }
   var deferred = null;
   var IOS_KEY = "dynty-install-ios-seen";
   function standalone() {
@@ -1616,7 +1759,7 @@ frameborder="1"
             <div class="dynty-loader-progress-meta"><span>ENGINE INITIALIZATION</span><span id="dynty-loader-percent">08%</span></div>
         </div>
         <footer class="dynty-loader-footer">
-            <span class="dynty-loader-footer-left"><span class="dynty-loader-build">BUILD 0.8.9.141</span><span class="dynty-loader-divider"></span><span>PYGAME WEBASSEMBLY</span></span>
+            <span class="dynty-loader-footer-left"><span class="dynty-loader-build">BUILD 0.8.9.142</span><span class="dynty-loader-divider"></span><span>PYGAME WEBASSEMBLY</span></span>
             <span class="dynty-loader-footer-status"><span class="dynty-loader-divider"></span> LOCAL SAVE STORAGE</span>
         </footer>
     </div>
@@ -1625,6 +1768,8 @@ frameborder="1"
 // Offline play: a service worker caches the runtime, the APK and the page. Registration runs after load,
 // never blocks the loader and is skipped where the API is missing.
 (function () {
+  // Android app (UA marker DyntyAndroid/): the bundled game is already offline, no service worker there.
+  if (/DyntyAndroid\//.test(navigator.userAgent || "")) return;
   if (!("serviceWorker" in navigator)) return;
   var pending = [], seen = {}, timer = 0;
   function cacheable(name) {
