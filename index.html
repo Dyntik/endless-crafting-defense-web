@@ -84,7 +84,7 @@ async def custom_site():
 
 
 
-    apk = "endless-crafting-defense.apk?release=69c43b582628d69d"
+    apk = "endless-crafting-defense.apk?release=1994451edf5cb097"
 
     bundle = "endless-crafting-defense"
 
@@ -212,6 +212,56 @@ asyncio.run( custom_site() )
 # do not alter that comment block it is separating python code from html code
 # =============================================================================
 # --></script><head>
+<script id="dynty-save-shim">
+(function () {
+  if (!/DyntyAndroid\//.test(navigator.userAgent || "")) return;
+  var bridge = window.DyntySave;
+  if (!bridge || typeof bridge.storeSet !== "function") return;
+  var storage = window.localStorage;
+  var proto = window.Storage && window.Storage.prototype;
+  if (!storage || !proto) return;
+  var EXACT = { "dynty-td-leaderboard": true, "dynty-td-settings": true };
+  function isSaveKey(key) {
+    return typeof key === "string" && (EXACT[key] === true || key.indexOf("dynty-td-save-slot-") === 0);
+  }
+  var rawSet = proto.setItem, rawRemove = proto.removeItem, rawClear = proto.clear;
+  function mirrorSet(key, value) { try { bridge.storeSet(key, value); } catch (e) {} }
+  function mirrorRemove(key) { try { bridge.storeRemove(key); } catch (e) {} }
+  proto.setItem = function (key, value) {
+    var result = rawSet.apply(this, arguments);
+    if (isSaveKey(String(key))) mirrorSet(String(key), String(value));
+    return result;
+  };
+  proto.removeItem = function (key) {
+    var result = rawRemove.apply(this, arguments);
+    if (isSaveKey(String(key))) mirrorRemove(String(key));
+    return result;
+  };
+  proto.clear = function () {
+    var keys = [];
+    for (var i = 0; i < storage.length; i++) { if (isSaveKey(storage.key(i))) keys.push(storage.key(i)); }
+    var result = rawClear.apply(this, arguments);
+    keys.forEach(mirrorRemove);
+    return result;
+  };
+  try {
+    var native = {};
+    var stored = JSON.parse(bridge.storeKeys() || "[]") || [];
+    stored.forEach(function (key) {
+      if (!isSaveKey(key)) return;
+      var value = bridge.storeGet(key);
+      if (typeof value === "string") { rawSet.call(storage, key, value); native[key] = true; }
+    });
+    for (var i = 0; i < storage.length; i++) {
+      var key = storage.key(i);
+      if (!isSaveKey(key) || native[key]) continue;
+      var local = storage.getItem(key);
+      if (local !== null) mirrorSet(key, local);
+    }
+  } catch (e) {}
+})();
+</script>
+
 <script id="dynty-ads-default">window.DYNTY_ADS_DEFAULT="live";</script>
 <script id="dynty-adsense-bridge">
 /*
@@ -1264,6 +1314,14 @@ config = {
         get submits() { return textSubmits; }
     };
 
+    // Android Back (MainActivity calls window.dyntyBack): a counter the game reads each frame and handles as Escape.
+    // Returns true so the shell knows the game took the press (no key dispatch needed).
+    window.dyntyBackCount = 0;
+    window.dyntyBack = function () {
+        window.dyntyBackCount += 1;
+        return true;
+    };
+
     // Diagnostics: errors are kept in memory and shown in the loader's collapsible panel.
     var diagLines = [];
     var diagErrors = 0;
@@ -1709,6 +1767,33 @@ config = {
   refresh();
 })();
 </script>
+<script id="dynty-qa">
+(function () {
+  var qaRequested = /(^|[?&])qa=1(&|#|$)/.test(String(window.location.search || ""));
+  if (!qaRequested) return;
+  window.dyntyQa = {
+    call: function (name, argsJson) {
+      window.__dyntyQaLast = null;
+      if (!window.__dyntyQaReady) {
+        window.__dyntyQaLast = JSON.stringify({ ok: false, error: "not ready" });
+        return window.__dyntyQaLast;
+      }
+      var code = "import platform as _p; from src.qa import qa_api as _q; " +
+        "_p.window.__dyntyQaLast = _q.dispatch(" + JSON.stringify(String(name)) + ", " +
+        JSON.stringify(String(argsJson || "[]")) + ")";
+      try {
+        window.python.PyRun_SimpleString(code);
+      } catch (e) {
+        window.__dyntyQaLast = JSON.stringify({ ok: false, error: String(e) });
+      }
+      if (window.__dyntyQaLast === null || window.__dyntyQaLast === undefined) {
+        window.__dyntyQaLast = JSON.stringify({ ok: false, error: "no result from python" });
+      }
+      return window.__dyntyQaLast;
+    }
+  };
+})();
+</script>
 </head>
 
 <body>
@@ -1878,7 +1963,7 @@ frameborder="1"
             <div class="dynty-loader-progress-meta"><span>LOADING</span><span id="dynty-loader-percent">08%</span></div>
         </div>
         <footer class="dynty-loader-footer">
-            <span class="dynty-loader-footer-left"><span class="dynty-loader-build">BUILD 0.8.9.144</span><span class="dynty-loader-divider"></span></span>
+            <span class="dynty-loader-footer-left"><span class="dynty-loader-build">BUILD 0.8.9.145</span><span class="dynty-loader-divider"></span></span>
             <span class="dynty-loader-footer-status"><span class="dynty-loader-divider"></span> LOCAL SAVE STORAGE</span>
         </footer>
     </div>
