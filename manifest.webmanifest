@@ -1,6 +1,6 @@
 {
-  "name": "Dynty Tower Defense",
-  "short_name": "Dynty TD",
+  "name": "Endless Crafting Defense",
+  "short_name": "ECD Defense",
   "description": "Tower defense with crafting and resource management. Plays offline after the first visit.",
   "start_url": "./",
   "scope": "./",
