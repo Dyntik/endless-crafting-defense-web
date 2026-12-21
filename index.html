@@ -84,7 +84,7 @@ async def custom_site():
 
 
 
-    apk = "endless-crafting-defense.apk?release=5af3f1d58793b53d"
+    apk = "endless-crafting-defense.apk?release=52b8034c43cd573b"
 
     bundle = "endless-crafting-defense"
 
@@ -296,6 +296,12 @@ asyncio.run( custom_site() )
 
   var SHOW_TIMEOUT_MS = 30000;
   var ANDROID_TIMEOUT_MS = 60000;
+  // Interstitial guard: no new interstitial within this many ms of the previous one (open or closed).
+  var INTERSTITIAL_MIN_GAP_MS = 30000;
+  var lastInterstitialAt = 0;
+  // False from the moment an interstitial request is accepted until it has ended (shown and closed, or no fill).
+  // The game waits on this after the main-menu interstitial (window.dyntyInterstitialDone).
+  var interstitialDone = true;
   var requests = {};
   var inFlight = null;
   var adsenseFailed = false;
@@ -488,11 +494,14 @@ asyncio.run( custom_site() )
   function androidShowInterstitial() {
     var bridge = androidBridge();
     if (!bridge || !androidReady(bridge)) return false;
+    if (Date.now() - lastInterstitialAt < INTERSTITIAL_MIN_GAP_MS) return false;
+    lastInterstitialAt = Date.now();
     androidSeq += 1;
     var nativeId = "in-" + androidSeq;
     var entry = { kind: "interstitial", timer: null, shown: false };
     androidPending[nativeId] = entry;
     adShowing = true;
+    interstitialDone = false;  // set before the native call: its answer may come at once
     suspendAudio();
     entry.timer = setTimeout(function () { window.__dyntyAdResult(nativeId, "unavailable"); }, ANDROID_TIMEOUT_MS);
     try {
@@ -531,6 +540,7 @@ asyncio.run( custom_site() )
         } else {
           // An interstitial that was on screen and then closed by the player earns the reward.
           if (pending.shown && status === "dismissed") queueInterstitialReward();
+          interstitialDone = true;
           resumeAudio();
         }
       } catch (e) {}
@@ -630,6 +640,7 @@ asyncio.run( custom_site() )
       if (typeof window.adBreak !== "function") return false;
       var shown = false;
       var credited = false;
+      interstitialDone = false;
       window.adBreak({
         type: type,
         name: name,
@@ -644,6 +655,7 @@ asyncio.run( custom_site() )
         },
         adBreakDone: function () {
           adShowing = false;
+          interstitialDone = true;
           resumeAudio();
           if (shown && !credited) {
             credited = true;
@@ -654,6 +666,7 @@ asyncio.run( custom_site() )
       return true;
     } catch (e) {
       adShowing = false;
+      interstitialDone = true;
       resumeAudio();
       return false;
     }
@@ -677,6 +690,8 @@ asyncio.run( custom_site() )
     takeInterstitialRewards: takeInterstitialRewards
   });
   window.dyntyInterstitial = dyntyInterstitial;
+  // True once the last requested interstitial has ended (shown and closed, or never shown). Read by the game.
+  window.dyntyInterstitialDone = function () { return interstitialDone; };
   window.dyntyAdPlaying = function () { return adShowing; };
   window.dyntyAdsMode = function () { return adsMode; };
 
@@ -736,6 +751,7 @@ asyncio.run( custom_site() )
   // Loader failure (offline, ad blocker): every request resolves to no_fill at once.
   function markAdsenseFailed() {
     adsenseFailed = true;
+    interstitialDone = true;  // a queued interstitial never runs without the loader
     Object.keys(requests).forEach(function (id) {
       if (!requests[id].result) finish(id, "no_fill");
     });
@@ -1963,7 +1979,7 @@ frameborder="1"
             <div class="dynty-loader-progress-meta"><span>LOADING</span><span id="dynty-loader-percent">08%</span></div>
         </div>
         <footer class="dynty-loader-footer">
-            <span class="dynty-loader-footer-left"><span class="dynty-loader-build">BUILD 0.8.9.150</span><span class="dynty-loader-divider"></span></span>
+            <span class="dynty-loader-footer-left"><span class="dynty-loader-build">BUILD 0.8.9.151</span><span class="dynty-loader-divider"></span></span>
             <span class="dynty-loader-footer-status"><span class="dynty-loader-divider"></span> LOCAL SAVE STORAGE</span>
         </footer>
     </div>
