@@ -1,6 +1,6 @@
 {
     "schema_version":  1,
-    "game_version":  "0.8.9.156",
+    "game_version":  "0.8.9.157",
     "entrypoint":  "index.html",
     "runtime":  {
                     "base":  "runtime/",
@@ -74,8 +74,8 @@
                 },
     "apk":  {
                 "file":  "endless-crafting-defense.apk",
-                "release_key":  "837796204c2b6ec5",
-                "sha256":  "837796204c2b6ec51a34b2a240fc041cde3fe16305a2b12e1305e582a03d3a28",
-                "size_bytes":  19176858
+                "release_key":  "c81297b99b3fab07",
+                "sha256":  "c81297b99b3fab07713b5de2dc0c9acd72df8a2871de6c74778509d5066dd264",
+                "size_bytes":  25266400
             }
 }
