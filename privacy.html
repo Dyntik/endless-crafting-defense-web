@@ -34,7 +34,7 @@
 <body>
 <main>
   <h1>Privacy Policy</h1>
-  <p class="updated">Last updated: 2026-12-18</p>
+  <p class="updated">Last updated: 2026-12-22</p>
 
   <p>This policy explains what data the game Endless Crafting Defense (the "game") handles when you play it in a web
   browser at dyntik.github.io, or in the Android app (package io.github.dyntik.endlesscraftingdefense). The game has no
@@ -46,18 +46,24 @@
 
   <h2>2. Online features (optional)</h2>
   <p>The game works fully offline. Online features (leaderboards, online-now list, news, gifts, quick chat, bug
-  reports) are sent to our backend, which runs on Supabase. The game sends only the following:</p>
+  reports) are sent to our backend, which runs on Supabase. The online features are switched on in the game build; the
+  game sends only the following:</p>
   <ul>
-    <li>a random profile ID and a random secret created on your device (not linked to your name, e-mail or any account);</li>
+    <li>a random profile ID and a random 64-character secret, created on your device when a save slot starts (not linked to your name, e-mail or any account). The secret signs your requests; it is never shown in the game;</li>
     <li>the display name you choose; the server may add a short tag to keep duplicate names apart;</li>
+    <li>a registration of this profile (name, profile ID and secret) when your first run starts while you are online, so that the leaderboards can show it;</li>
     <li>run results for the leaderboards: wave reached, score, play time, statistics and achievements;</li>
     <li>presence: a heartbeat about every 5 minutes with your state (fighting, collecting or building), your wave and your "hide me" setting;</li>
     <li>a compact picture of your tower layout for your profile thumbnail, sent at most once per hour;</li>
     <li>gifts you send (recipient name and tag) and reads of your gift inbox;</li>
     <li>quick chat: only the key of a fixed phrase, never free text;</li>
     <li>bug reports you write: the chosen category and your text (up to 500 characters);</li>
-    <li>reactions to public news entries.</li>
+    <li>reactions to public news entries;</li>
+    <li>read requests for your own rank, news, weekly duel, expedition status and gift inbox; these carry your profile ID.</li>
   </ul>
+  <p>Requests made while you are offline wait in a queue on your device and are sent when you are back online.
+  The game sends no crash reports, analytics or diagnostic logs; the only report you send is a bug report you write yourself.
+  Our server receives the IP address of each request, as any web server does (section 5).</p>
   <p>Names, scores, wave records and profile thumbnails on the leaderboards are public to other players.</p>
   <p><strong>Hide me.</strong> The "HIDE ME" button in the online-now band of the leaderboard removes you from the
   online-now list. The duel card can also be hidden in the game (this only affects what is shown on your screen). Hiding does not delete your leaderboard entries.</p>
@@ -66,13 +72,17 @@
   <p>The game page may display advertisements served by Google AdSense (H5 Games Ads). Google and its partners may use
   cookies or device identifiers to show, limit and measure ads. In the European Economic Area, the United Kingdom and
   Switzerland, Google's consent message asks you first; personalised ads are shown only if you agree. Where you
-  choose not to agree, Google shows non-personalised ads. You can review how Google uses data on partner sites at
+  choose not to agree, Google shows non-personalised ads. The same timing rule as in section 4 applies: an
+  interstitial can appear when you return from a run to the main menu, at most once per 30 minutes of play, and never in
+  your first 30 minutes of play. You can review how Google uses data on partner sites at
   <a href="https://policies.google.com/technologies/partner-sites">policies.google.com/technologies/partner-sites</a>.</p>
 
   <h2>4. Android app</h2>
   <p>The Android app contains the same game, bundled inside the app, so it works offline. The online features in
-  section 2 work the same way. The app has no accounts and asks for no permissions other than internet access and
-  network state. It does not read your contacts, location, photos, microphone or camera.</p>
+  section 2 work the same way. The app has no accounts. The game itself asks for internet access and network state;
+  the Google Mobile Ads SDK adds the advertising ID permission (com.google.android.gms.permission.AD_ID), the ad
+  services advertising ID permission (android.permission.ACCESS_ADSERVICES_AD_ID) and the wake lock permission
+  (android.permission.WAKE_LOCK). The app does not read your contacts, location, photos, microphone or camera.</p>
   <p>The app shows ads with Google AdMob (the Google Mobile Ads SDK). AdSense is not used inside the app. AdMob may
   collect and use the following under Google's own policies (see policies.google.com/privacy):</p>
   <ul>
@@ -81,8 +91,9 @@
     <li>an approximate location derived from your IP address, and device and app information, and how you interact with ads;</li>
     <li>diagnostic data about the ads and the app.</li>
   </ul>
-  <p>Ads are optional. A "View Ad" button gives an in-game reward when you watch an ad to the end, and one interstitial
-  ad can appear at the start of a run after 10 minutes of play. In the European Economic Area and the United Kingdom,
+  <p>Ads are optional. A "View Ad" button gives an in-game reward when you watch an ad to the end. An interstitial
+  ad can appear when you return from a run to the main menu: at most once per 30 minutes of play, and never in your
+  first 30 minutes of play. In the European Economic Area and the United Kingdom,
   a consent form from Google's User Messaging Platform asks you first, and personalised ads are shown only if you
   agree. You can review your ad settings in your Android device settings.</p>
   <p>In the app, saves stay on the device in the app's own storage. Clearing the app's data or uninstalling the app
@@ -116,7 +127,7 @@
     <p style="margin:0">E-mail: <a href="mailto:dynty2@gmail.com">dynty2@gmail.com</a></p>
   </div>
 
-  <footer>Endless Crafting Defense - Privacy Policy - Last updated: 2026-12-18</footer>
+  <footer>Endless Crafting Defense - Privacy Policy - Last updated: 2026-12-22</footer>
 </main>
 </body>
 </html>
